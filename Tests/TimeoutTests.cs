@@ -282,6 +282,63 @@ public class TimeoutTests
         }
     }
 
+    [Test]
+    public async Task ReadTimeoutFiresWhenTheBaseStreamIgnoresTheToken()
+    {
+        using var wrapper = new TimeoutObservingStream(new TokenIgnoringStream()) { ReadTimeout = 500 };
+        var started = DateTime.UtcNow;
+        Exception? caught = null;
+
+        try
+        {
+            _ = await wrapper.ReadAsync(new byte[10], 0, 10);
+        }
+        catch (Exception ex)
+        {
+            caught = ex;
+        }
+
+        Assert.That(caught, Is.TypeOf<TimeoutException>());
+        Assert.That(DateTime.UtcNow - started, Is.LessThan(TokenIgnoringStream.Delay / 2));
+    }
+
+    [Test]
+    public async Task WriteTimeoutFiresWhenTheBaseStreamIgnoresTheToken()
+    {
+        using var wrapper = new TimeoutObservingStream(new TokenIgnoringStream()) { WriteTimeout = 500 };
+        var started = DateTime.UtcNow;
+        Exception? caught = null;
+
+        try
+        {
+            await wrapper.WriteAsync(new byte[10], 0, 10);
+        }
+        catch (Exception ex)
+        {
+            caught = ex;
+        }
+
+        Assert.That(caught, Is.TypeOf<TimeoutException>());
+        Assert.That(DateTime.UtcNow - started, Is.LessThan(TokenIgnoringStream.Delay / 2));
+    }
+
+    /// <summary>
+    /// A stream whose calls ignore the cancellation token and answer late, like a socket that only stops on data or on close
+    /// </summary>
+    private sealed class TokenIgnoringStream : MemoryStream
+    {
+        public static readonly TimeSpan Delay = TimeSpan.FromSeconds(5);
+
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Delay);
+            return 0;
+        }
+
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => await Task.Delay(Delay);
+    }
+
     private static async Task<int> ReadChunk(Stream stream, int bytes)
     {
         var buffer = new byte[1024 * 8];

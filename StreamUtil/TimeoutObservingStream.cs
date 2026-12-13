@@ -256,15 +256,30 @@ public sealed class TimeoutObservingStream : WrappingAsyncStream
                 return completedResult;
             }
 
-            // Run the task and observe the cancellation token
-            var res = await Task.WhenAny(Task.Run(() => task, tk)).ConfigureAwait(false);
+            // Wait for the task, and stop waiting when the token is cancelled, also when the callee does not observe it
+            try
+            {
+                await ((Task)task).WaitAsync(tk).ConfigureAwait(false);
+            }
+            catch
+            {
+                // The outcome is checked below
+            }
+
+            // A callee that did not stop on the token is left running, so observe its outcome
+            var abandoned = !task.IsCompleted;
+            if (abandoned)
+                _ = task.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
             // Check if we should throw a timeout exception
             if (!cancellationToken.IsCancellationRequested && _timeoutCts.IsCancellationRequested)
                 throw new TimeoutException();
 
+            if (abandoned)
+                throw new OperationCanceledException(tk);
+
             // Any exceptions from the task are rethrown here
-            var finalResult = await res.ConfigureAwait(false);
+            var finalResult = await task.ConfigureAwait(false);
             CancelStartTimeout();
             return finalResult;
         }
