@@ -77,10 +77,10 @@ public class TimeoutModeTests
     [Test]
     [TestCase(TimeoutMode.Call)]
     [TestCase(TimeoutMode.CallAndGap)]
-    public void ASlowAnswerFailsWhenCallsCount(TimeoutMode mode)
+    public async Task ASlowAnswerFailsWhenCallsCount(TimeoutMode mode)
     {
         using var wrapper = WrapForReading(new SlowStream(Longer), mode);
-        Assert.ThrowsAsync<TimeoutException>(() => wrapper.ReadAsync(new byte[Chunk], 0, Chunk));
+        await Assert.ThrowsAsync<TimeoutException>(() => wrapper.ReadAsync(new byte[Chunk], 0, Chunk));
     }
 
     [Test]
@@ -138,7 +138,7 @@ public class TimeoutModeTests
         using var wrapper = WrapForReading(new SlowStream(TimeSpan.Zero), mode);
         _ = await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
         await Task.Delay(Longer);
-        Assert.ThrowsAsync<TimeoutException>(() => wrapper.ReadAsync(new byte[Chunk], 0, Chunk));
+        await Assert.ThrowsAsync<TimeoutException>(() => wrapper.ReadAsync(new byte[Chunk], 0, Chunk));
     }
 
     [Test]
@@ -159,7 +159,7 @@ public class TimeoutModeTests
     {
         using var wrapper = WrapForWriting(new SlowStream(TimeSpan.Zero), mode);
         await Task.Delay(Longer);
-        Assert.ThrowsAsync<TimeoutException>(() => wrapper.WriteAsync(new byte[Chunk], 0, Chunk));
+        await Assert.ThrowsAsync<TimeoutException>(() => wrapper.WriteAsync(new byte[Chunk], 0, Chunk));
     }
 
     [Test]
@@ -198,8 +198,8 @@ public class TimeoutModeTests
         var fast = new SlowStream(TimeSpan.Zero);
         using var wrapper = WrapForReading(fast, TimeoutMode.Gap);
         await Task.Delay(Longer);
-        Assert.ThrowsAsync<TimeoutException>(() => wrapper.ReadAsync(new byte[Chunk], 0, Chunk));
-        Assert.ThrowsAsync<TimeoutException>(() => wrapper.ReadAsync(new byte[Chunk], 0, Chunk));
+        await Assert.ThrowsAsync<TimeoutException>(() => wrapper.ReadAsync(new byte[Chunk], 0, Chunk));
+        await Assert.ThrowsAsync<TimeoutException>(() => wrapper.ReadAsync(new byte[Chunk], 0, Chunk));
         Assert.That(fast.Transferred, Is.EqualTo(0));
     }
 
