@@ -276,14 +276,18 @@ public sealed class TimeoutObservingStream : WrappingAsyncStream
                 throw new TimeoutException();
 
             if (abandoned)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
                 throw new OperationCanceledException(tk);
+            }
 
             // Any exceptions from the task are rethrown here
             var finalResult = await task.ConfigureAwait(false);
             CancelStartTimeout();
             return finalResult;
         }
-        catch (OperationCanceledException)
+        // A cancellation that the caller asked for stays a cancellation, the rest come from a timeout
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException();
         }

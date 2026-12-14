@@ -322,6 +322,69 @@ public class TimeoutTests
         Assert.That(DateTime.UtcNow - started, Is.LessThan(TokenIgnoringStream.Delay / 2));
     }
 
+    [TestCase(Timeout.Infinite, false)]
+    [TestCase(10000, false)]
+    [TestCase(Timeout.Infinite, true)]
+    [TestCase(10000, true)]
+    public async Task ReadCancelledByTheCallerIsNotATimeout(int timeout, bool ignoresToken)
+    {
+        using var wrapper = new TimeoutObservingStream(ignoresToken ? new TokenIgnoringStream() : new TokenObservingStream()) { ReadTimeout = timeout };
+        using var cts = new CancellationTokenSource(200);
+        var started = DateTime.UtcNow;
+        Exception? caught = null;
+
+        try
+        {
+            _ = await wrapper.ReadAsync(new byte[10], 0, 10, cts.Token);
+        }
+        catch (Exception ex)
+        {
+            caught = ex;
+        }
+
+        Assert.That(caught, Is.InstanceOf<OperationCanceledException>());
+        Assert.That(DateTime.UtcNow - started, Is.LessThan(TokenIgnoringStream.Delay / 2));
+    }
+
+    [TestCase(Timeout.Infinite, false)]
+    [TestCase(10000, false)]
+    [TestCase(Timeout.Infinite, true)]
+    [TestCase(10000, true)]
+    public async Task WriteCancelledByTheCallerIsNotATimeout(int timeout, bool ignoresToken)
+    {
+        using var wrapper = new TimeoutObservingStream(ignoresToken ? new TokenIgnoringStream() : new TokenObservingStream()) { WriteTimeout = timeout };
+        using var cts = new CancellationTokenSource(200);
+        var started = DateTime.UtcNow;
+        Exception? caught = null;
+
+        try
+        {
+            await wrapper.WriteAsync(new byte[10], 0, 10, cts.Token);
+        }
+        catch (Exception ex)
+        {
+            caught = ex;
+        }
+
+        Assert.That(caught, Is.InstanceOf<OperationCanceledException>());
+        Assert.That(DateTime.UtcNow - started, Is.LessThan(TokenIgnoringStream.Delay / 2));
+    }
+
+    /// <summary>
+    /// A stream whose calls answer late and stop when the cancellation token is cancelled
+    /// </summary>
+    private sealed class TokenObservingStream : MemoryStream
+    {
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await Task.Delay(TokenIgnoringStream.Delay, cancellationToken);
+            return 0;
+        }
+
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => await Task.Delay(TokenIgnoringStream.Delay, cancellationToken);
+    }
+
     /// <summary>
     /// A stream whose calls ignore the cancellation token and answer late, like a socket that only stops on data or on close
     /// </summary>
