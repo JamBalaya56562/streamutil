@@ -185,7 +185,10 @@ public class ThrottleTests
         var speeds = new List<double>();
         var buffer = new byte[bufferSize];
         var stopwatch = Stopwatch.StartNew();
-        var interval = TimeSpan.FromMilliseconds(510);
+        // Measure over about two seconds. A transfer moves in chunks of up to 100 ms, and a runner can wake a delay
+        // tens of milliseconds late, which a shorter window reads as a slow window followed by a fast one.
+        // The extra 10 ms keeps the windows from lining up with the chunks.
+        var interval = TimeSpan.FromMilliseconds(2010);
         var lastCheckpoint = stopwatch.Elapsed;
         long lastBytes = 0;
 
