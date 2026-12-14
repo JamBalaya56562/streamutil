@@ -13,21 +13,21 @@ jobs:
 
     steps:
       - name: Set up .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.x
+          dotnet-version: 10.x
 
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Restore NuGet dependencies
-        run: dotnet restore StreamUtil.sln
+        run: dotnet restore StreamUtil.slnx
 
       - name: Build StreamUtil
-        run: dotnet build --no-restore StreamUtil.sln
+        run: dotnet build --no-restore StreamUtil.slnx
 
       - name: Run unit tests
-        run: dotnet test --no-build --verbosity minimal StreamUtil.sln
+        run: dotnet test --no-build --verbosity minimal StreamUtil.slnx
 
       - name: Run test project
         run: dotnet run --project QuickTest/QuickTest.csproj

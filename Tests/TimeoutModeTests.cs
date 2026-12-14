@@ -136,7 +136,7 @@ public class TimeoutModeTests
     public async Task ALongGapFailsWhenGapsCount(TimeoutMode mode)
     {
         using var wrapper = WrapForReading(new SlowStream(TimeSpan.Zero), mode);
-        await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
+        _ = await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
         await Task.Delay(Longer);
         Assert.ThrowsAsync<TimeoutException>(() => wrapper.ReadAsync(new byte[Chunk], 0, Chunk));
     }
@@ -146,9 +146,9 @@ public class TimeoutModeTests
     {
         var fast = new SlowStream(TimeSpan.Zero);
         using var wrapper = WrapForReading(fast, TimeoutMode.Call);
-        await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
+        _ = await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
         await Task.Delay(Longer);
-        await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
+        _ = await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
         Assert.That(fast.Transferred, Is.EqualTo(2 * Chunk));
     }
 
@@ -184,7 +184,7 @@ public class TimeoutModeTests
         using var wrapper = WrapForReading(slow, mode);
         for (var i = 0; i < 3; i++)
         {
-            await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
+            _ = await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
             await Task.Delay(Shorter / 2);
         }
         Assert.That(slow.Transferred, Is.EqualTo(3 * Chunk));
@@ -212,7 +212,7 @@ public class TimeoutModeTests
         using var wrapper = new TimeoutObservingStream(fast, false) { ReadTimeout = (int)Timeout.TotalMilliseconds };
         wrapper.Mode = TimeoutMode.Call;
         await Task.Delay(Longer);
-        await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
+        _ = await wrapper.ReadAsync(new byte[Chunk], 0, Chunk);
         Assert.That(fast.Transferred, Is.EqualTo(Chunk));
     }
 }
