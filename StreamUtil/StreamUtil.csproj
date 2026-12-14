@@ -19,7 +19,7 @@
     <PackageDescription>A C# library with stream helpers</PackageDescription>
     <Authors>Dupllicati Inc</Authors>
     <PackageTags>StreamWrapper StreamUtil TimeoutStream</PackageTags>
-    <PackageReleaseNotes>Added TimeoutMode to TimeoutObservingStream, selecting whether the time inside calls, between calls, or both counts against the timeout.</PackageReleaseNotes>
+    <PackageReleaseNotes>Fixed some dispose and counting issues.</PackageReleaseNotes>
     <PackageReadmeFile>docs\README.md</PackageReadmeFile>    
   </PropertyGroup>
 
