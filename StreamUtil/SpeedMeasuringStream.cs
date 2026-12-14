@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Duplicati.StreamUtil;
 
 /// <summary>
@@ -10,25 +12,25 @@ public class SpeedMeasuringStream : WrappingStream
     /// </summary>
     private readonly long _sampleInterval = TimeSpan.FromSeconds(1).Ticks;
     /// <summary>
-    /// The samples of data transfer rates.
+    /// The bytes transferred in each sample, where sample n is kept at index n modulo the length.
     /// </summary>
     private readonly long[] _samples = new long[10];
     /// <summary>
-    /// The offset of the current sample.
+    /// The newest sample that has been written to.
     /// </summary>
     private long _sampleBucket = 0;
-    /// <summary>
-    /// The number of samples collected.
-    /// </summary>
-    private int _sampleCount = 0;
     /// <summary>
     /// The total number of bytes transferred.
     /// </summary>
     private long _totalBytes = 0;
     /// <summary>
-    /// The start time of the first sample.
+    /// The time elapsed since the measurement started.
     /// </summary>
-    private DateTime _startMeasureTime = DateTime.Now;
+    private readonly Func<TimeSpan> _clock;
+    /// <summary>
+    /// The clock time at which the measurement started.
+    /// </summary>
+    private TimeSpan _startMeasureTime;
 
     /// <summary>
     /// Creates a new SpeedReportingStream.
@@ -45,8 +47,29 @@ public class SpeedMeasuringStream : WrappingStream
     /// <param name="baseStream">The stream to wrap.</param>
     /// <param name="disposeBaseStream">Whether to dispose the base stream when this stream is disposed.</param>
     public SpeedMeasuringStream(Stream baseStream, bool disposeBaseStream)
+        : this(baseStream, disposeBaseStream, Stopwatch.StartNew())
+    {
+    }
+
+    /// <summary>
+    /// Creates a new SpeedReportingStream that measures time with the given stopwatch.
+    /// </summary>
+    private SpeedMeasuringStream(Stream baseStream, bool disposeBaseStream, Stopwatch stopwatch)
+        : this(baseStream, disposeBaseStream, () => stopwatch.Elapsed)
+    {
+    }
+
+    /// <summary>
+    /// Creates a new SpeedReportingStream that measures time with the given clock.
+    /// </summary>
+    /// <param name="baseStream">The stream to wrap.</param>
+    /// <param name="disposeBaseStream">Whether to dispose the base stream when this stream is disposed.</param>
+    /// <param name="clock">The clock, which must never go backwards.</param>
+    internal SpeedMeasuringStream(Stream baseStream, bool disposeBaseStream, Func<TimeSpan> clock)
         : base(baseStream, disposeBaseStream)
     {
+        _clock = clock;
+        _startMeasureTime = clock();
     }
 
     /// <summary>
@@ -61,7 +84,7 @@ public class SpeedMeasuringStream : WrappingStream
     {
         get
         {
-            var seconds = (DateTime.Now - _startMeasureTime).TotalSeconds;
+            var seconds = (_clock() - _startMeasureTime).TotalSeconds;
             return seconds < 0.5 ? 0 : (long)(_totalBytes / seconds);
         }
     }
@@ -73,21 +96,21 @@ public class SpeedMeasuringStream : WrappingStream
     {
         get
         {
-            // Skip the current sample, it's not complete
-            var samples = _sampleCount - 1;
-            var firstbucket = GetSampleBucket() - samples - 1;
-            if (samples < 1 || firstbucket < 0)
+            // The window is the completed samples that are still kept.
+            // The current sample is not complete, and the very first one started before the transfer did.
+            var current = GetSampleBucket();
+            var first = Math.Max(1, current - (_samples.Length - 1));
+            var last = current - 1;
+            if (last < first)
                 return 0;
 
-            // Very first sample is wrong
-            if (_sampleCount < _samples.Length)
-                firstbucket++;
-
+            // Samples after the newest one written to had no data
             var total = 0L;
-            for (var i = 0; i < samples; i++)
-                total += _samples[(firstbucket + i) % _samples.Length];
+            for (var bucket = first; bucket <= Math.Min(last, _sampleBucket); bucket++)
+                total += _samples[bucket % _samples.Length];
 
-            return total / (samples * (_sampleInterval / TimeSpan.TicksPerSecond));
+            var seconds = (last - first + 1) * (double)_sampleInterval / TimeSpan.TicksPerSecond;
+            return (long)(total / seconds);
         }
     }
 
@@ -96,7 +119,7 @@ public class SpeedMeasuringStream : WrappingStream
     /// </summary>
     /// <returns>The offset of the current sample.</returns>
     private long GetSampleBucket()
-        => (DateTime.Now - _startMeasureTime).Ticks / _sampleInterval;
+        => (_clock() - _startMeasureTime).Ticks / _sampleInterval;
 
     /// <summary>
     /// Adds a measurement to the samples.
@@ -105,46 +128,21 @@ public class SpeedMeasuringStream : WrappingStream
     private void AddMeasurement(long bytes)
     {
         var bucket = GetSampleBucket();
-        var index = (int)(bucket % _samples.Length);
         _totalBytes += bytes;
 
-        // Same sample bucket
-        if (bucket == _sampleBucket)
+        // Clear the samples that have passed since the last measurement, which had no data
+        if (bucket > _sampleBucket)
         {
-            _samples[index] += bytes;
-        }
-        // Next sample bucket
-        else if (bucket == _sampleBucket + 1)
-        {
-            _samples[index] = bytes;
-            if (_sampleCount < _samples.Length)
-                _sampleCount++;
-        }
-        // Some empty buckets
-        else if (bucket <= _sampleBucket + (_samples.Length / 2))
-        {
-            // Fill in missing samples
-            for (var i = _sampleBucket; i < bucket; i++)
-            {
-                _samples[i % _samples.Length] = 0;
-                if (_sampleCount < _samples.Length)
-                    _sampleCount++;
-            }
+            if (bucket - _sampleBucket >= _samples.Length)
+                Array.Fill(_samples, 0);
+            else
+                for (var i = _sampleBucket + 1; i <= bucket; i++)
+                    _samples[i % _samples.Length] = 0;
 
-            _samples[index] = bytes;
-        }
-        // Give up, reset everything
-        else
-        {
-            // Reset
-            _startMeasureTime = DateTime.Now;
-            bucket = 0;
-            Array.Fill(_samples, 0);
-            _sampleCount = 1;
-            _samples[index] = bytes;
+            _sampleBucket = bucket;
         }
 
-        _sampleBucket = bucket;
+        _samples[_sampleBucket % _samples.Length] += bytes;
     }
 
     /// <summary>
@@ -154,9 +152,8 @@ public class SpeedMeasuringStream : WrappingStream
     {
         _totalBytes = 0;
         _sampleBucket = 0;
-        _sampleCount = 0;
         Array.Fill(_samples, 0);
-        _startMeasureTime = DateTime.Now;
+        _startMeasureTime = _clock();
     }
 
     /// <inheritdoc/>
