@@ -108,7 +108,7 @@ public class DisposeTests
         // The reader stalls longer than the write timeout, then reads the rest
         var reader = pipe.Reader.AsStream();
         await Task.Delay(TimeSpan.FromSeconds(2));
-        Assert.ThrowsAsync<TimeoutException>(async () =>
+        await Assert.ThrowsAsync<TimeoutException>(async () =>
         {
             while (await reader.ReadAsync(chunk, 0, chunk.Length) > 0) { }
         });
